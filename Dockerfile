@@ -26,6 +26,12 @@ RUN apk add linux-headers build-base go git && \
     cd amneziawg-go && \
     make && \
     cd ../amneziawg-tools/src && \
+    # fork: netlink message buffer 64 KiB instead of one page (4 KiB): device I1-I5 of two QUIC Initial
+    # packets (~4.8 KiB) overflowed it ("Message too large", segfault). Pairs with the QDash-built kernel module
+    # (cb->min_dump_alloc). Fail the build if upstream changed the function.
+    grep -q 'size = (size_t)sysconf(_SC_PAGESIZE);' netlink.h && \
+    sed -i 's/size = (size_t)sysconf(_SC_PAGESIZE);/size = 65536;/; s/if (size > 8192)/if (0)/' netlink.h && \
+    grep -q 'size = 65536;' netlink.h && \
     make && \
     sed -i 's|\[\[ $proto == -4 \]\] && cmd sysctl -q net\.ipv4\.conf\.all\.src_valid_mark=1|[[ $proto == -4 ]] \&\& [[ $(sysctl -n net.ipv4.conf.all.src_valid_mark) != 1 ]] \&\& cmd sysctl -q net.ipv4.conf.all.src_valid_mark=1|' ./wg-quick/linux.bash
 
@@ -90,6 +96,8 @@ ENV HOST=0.0.0.0
 ENV INSECURE=false
 ENV INIT_ENABLED=false
 ENV DISABLE_IPV6=false
+# fork: awg netlink buffer (see build stage); QDash reads it to allow I1-I5 above one page on the interface
+ENV AWG_NLBUF=65536
 
 LABEL org.opencontainers.image.source=https://github.com/wg-easy/wg-easy
 
